@@ -1,5 +1,9 @@
 # Ledger - AI Currency Assistant
 
+> **Live demo:** [currency-converter-ai.onrender.com](https://currency-converter-ai.onrender.com) · **Repository:** [OlehDatsyk/currency-converter-ai](https://github.com/OlehDatsyk/currency-converter-ai)
+>
+> Hosted on Render's free plan, so the first visit after a quiet spell can take up to a minute while the service wakes up.
+
 A full-stack **AI-powered currency converter** built with Python, Flask, an
 LLM (OpenAI or Claude), and a hand-crafted HTML/CSS/JS frontend styled like
 a banknote/ledger. It converts currencies, explains exchange rates in plain
