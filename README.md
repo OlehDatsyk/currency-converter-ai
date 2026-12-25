@@ -603,6 +603,5 @@ Ideas if you want to keep extending this project:
 
 ## 18. License
 
-This project is provided as-is for educational purposes. Add your own
-license (MIT is a common, permissive choice) if you plan to share or
-publish it.
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Oleh Datsyk.
+
