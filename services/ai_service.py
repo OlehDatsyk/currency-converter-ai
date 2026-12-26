@@ -54,6 +54,23 @@ class AIService:
         self._client = anthropic.Anthropic(api_key=Config.ANTHROPIC_API_KEY)
         self._model = Config.ANTHROPIC_MODEL
 
+    @staticmethod
+    def _claude_text(response):
+        """Returns the text of a Claude reply.
+
+        Current Claude models think before answering when they need to,
+        so the reply can start with a thinking block that has no text:
+        join the text blocks instead of reading the first block.
+        """
+        text = "".join(
+            block.text for block in response.content if block.type == "text"
+        ).strip()
+        if not text:
+            raise AIServiceError(
+                f"Claude returned no text (stop reason: {response.stop_reason})."
+            )
+        return text
+
     # ------------------------------------------------------------------
     # Low-level "ask the model" helper
     # ------------------------------------------------------------------
@@ -79,7 +96,7 @@ class AIService:
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_prompt}],
             )
-            return response.content[0].text.strip()
+            return self._claude_text(response)
 
         except Exception as exc:  # noqa: BLE001 - surface any provider error uniformly
             raise AIServiceError(f"AI provider request failed: {exc}")
@@ -201,7 +218,7 @@ class AIService:
                 system=self.SYSTEM_PERSONA,
                 messages=messages,
             )
-            return response.content[0].text.strip()
+            return self._claude_text(response)
 
         except Exception as exc:  # noqa: BLE001
             raise AIServiceError(f"AI provider request failed: {exc}")
