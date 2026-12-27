@@ -21,7 +21,9 @@ class Config:
 
     # --- Flask ---------------------------------------------------------
     SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-secret-key-change-me")
-    DEBUG = os.environ.get("FLASK_DEBUG", "True") == "True"
+    # Off unless asked for: a host that doesn't set FLASK_DEBUG must not end up
+    # serving the Werkzeug debugger. The local .env (from .env.example) turns it on.
+    DEBUG = os.environ.get("FLASK_DEBUG", "False").strip().lower() in ("1", "true", "yes")
 
     # --- AI Provider -----------------------------------------------------
     # "openai" or "claude" - lets you switch providers without touching code.
