@@ -18,6 +18,8 @@ The app exposes:
 - POST /api/chat               -> free-form AI chat about currencies
 """
 
+import math
+
 from flask import Flask, render_template, request
 from config import Config
 from services.currency_service import CurrencyService, CurrencyServiceError
@@ -43,6 +45,32 @@ def get_ai_service():
 
 
 # ----------------------------------------------------------------------
+# Request parsing: malformed JSON must give a 400, never a 500
+# ----------------------------------------------------------------------
+def _json_body():
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else {}
+
+
+def _currency(payload, key):
+    """Upper-cased code, or "" (which fails validation) if it isn't a string."""
+    value = payload.get(key)
+    return value.upper().strip() if isinstance(value, str) else ""
+
+
+def _days(payload, default=30):
+    """Number of days of history, clamped to 7..365; None if not a number."""
+    try:
+        days = int(payload.get("days", default))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return max(7, min(days, 365))
+
+
+DAYS_ERROR = "Days must be a whole number."
+
+
+# ----------------------------------------------------------------------
 # Frontend
 # ----------------------------------------------------------------------
 @app.route("/")
@@ -64,9 +92,9 @@ def get_currencies():
 
 @app.route("/api/convert", methods=["POST"])
 def convert_currency():
-    payload = request.get_json(silent=True) or {}
-    base = payload.get("base", "").upper().strip()
-    target = payload.get("target", "").upper().strip()
+    payload = _json_body()
+    base = _currency(payload, "base")
+    target = _currency(payload, "target")
     amount = payload.get("amount")
     include_explanation = payload.get("include_explanation", True)
 
@@ -75,7 +103,7 @@ def convert_currency():
 
     try:
         amount = float(amount)
-        if amount <= 0:
+        if not math.isfinite(amount) or amount <= 0:  # "nan"/"1e400" broke the JSON reply
             raise ValueError
     except (TypeError, ValueError):
         return error_response("Amount must be a positive number.")
@@ -101,15 +129,15 @@ def convert_currency():
 
 @app.route("/api/historical", methods=["POST"])
 def historical_rates():
-    payload = request.get_json(silent=True) or {}
-    base = payload.get("base", "").upper().strip()
-    target = payload.get("target", "").upper().strip()
-    days = int(payload.get("days", 30))
+    payload = _json_body()
+    base = _currency(payload, "base")
+    target = _currency(payload, "target")
+    days = _days(payload)
 
     if not validate_currency_code(base) or not validate_currency_code(target):
         return error_response("Please provide valid 3-letter currency codes.")
-
-    days = max(7, min(days, 365))  # clamp to a sane range
+    if days is None:
+        return error_response(DAYS_ERROR)
 
     try:
         history = currency_service.get_historical_rates(base, target, days)
@@ -123,13 +151,15 @@ def historical_rates():
 # ----------------------------------------------------------------------
 @app.route("/api/trend", methods=["POST"])
 def trend_summary():
-    payload = request.get_json(silent=True) or {}
-    base = payload.get("base", "").upper().strip()
-    target = payload.get("target", "").upper().strip()
-    days = int(payload.get("days", 30))
+    payload = _json_body()
+    base = _currency(payload, "base")
+    target = _currency(payload, "target")
+    days = _days(payload)
 
     if not validate_currency_code(base) or not validate_currency_code(target):
         return error_response("Please provide valid 3-letter currency codes.")
+    if days is None:
+        return error_response(DAYS_ERROR)
 
     try:
         history = currency_service.get_historical_rates(base, target, days)
@@ -143,9 +173,9 @@ def trend_summary():
 
 @app.route("/api/travel-tips", methods=["POST"])
 def travel_tips():
-    payload = request.get_json(silent=True) or {}
-    base = payload.get("base", "").upper().strip()
-    target = payload.get("target", "").upper().strip()
+    payload = _json_body()
+    base = _currency(payload, "base")
+    target = _currency(payload, "target")
 
     if not validate_currency_code(base) or not validate_currency_code(target):
         return error_response("Please provide valid 3-letter currency codes.")
@@ -162,13 +192,15 @@ def travel_tips():
 
 @app.route("/api/investment-tips", methods=["POST"])
 def investment_tips():
-    payload = request.get_json(silent=True) or {}
-    base = payload.get("base", "").upper().strip()
-    target = payload.get("target", "").upper().strip()
-    days = int(payload.get("days", 30))
+    payload = _json_body()
+    base = _currency(payload, "base")
+    target = _currency(payload, "target")
+    days = _days(payload)
 
     if not validate_currency_code(base) or not validate_currency_code(target):
         return error_response("Please provide valid 3-letter currency codes.")
+    if days is None:
+        return error_response(DAYS_ERROR)
 
     try:
         history = currency_service.get_historical_rates(base, target, days)
@@ -182,9 +214,9 @@ def investment_tips():
 
 @app.route("/api/compare", methods=["POST"])
 def compare_currencies():
-    payload = request.get_json(silent=True) or {}
-    codes = payload.get("currencies", [])
-    codes = [c.upper().strip() for c in codes if validate_currency_code(c)]
+    payload = _json_body()
+    codes = payload.get("currencies")
+    codes = [c.upper().strip() for c in codes if validate_currency_code(c)] if isinstance(codes, list) else []
 
     if len(codes) < 2:
         return error_response("Provide at least 2 valid currency codes to compare.")
@@ -201,9 +233,11 @@ def compare_currencies():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    payload = request.get_json(silent=True) or {}
-    message = (payload.get("message") or "").strip()
-    history = payload.get("history", [])  # [{role, content}, ...]
+    payload = _json_body()
+    message = payload.get("message")
+    message = message.strip() if isinstance(message, str) else ""
+    history = payload.get("history")  # [{role, content}, ...]
+    history = history if isinstance(history, list) else []
 
     if not message:
         return error_response("Message cannot be empty.")
@@ -212,7 +246,8 @@ def chat():
     clean_history = [
         {"role": h.get("role"), "content": h.get("content")}
         for h in history
-        if h.get("role") in ("user", "assistant") and h.get("content")
+        if isinstance(h, dict) and h.get("role") in ("user", "assistant")
+        and isinstance(h.get("content"), str) and h.get("content")
     ][-10:]  # keep the last 10 turns to bound prompt size
 
     try:
