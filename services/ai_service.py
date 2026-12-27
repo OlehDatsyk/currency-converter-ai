@@ -19,6 +19,12 @@ class AIServiceError(Exception):
 
 
 class AIService:
+    # Claude models that think (the default claude-sonnet-5 does so adaptively)
+    # count those thinking tokens against max_tokens, so a cap of a few hundred
+    # can run out before the answer starts. Only tokens actually produced are
+    # billed, and the prompts still ask for short replies.
+    CLAUDE_MIN_MAX_TOKENS = 16000
+
     def __init__(self):
         self.provider = Config.AI_PROVIDER
 
@@ -92,7 +98,7 @@ class AIService:
             # provider == "claude"
             response = self._client.messages.create(
                 model=self._model,
-                max_tokens=max_tokens,
+                max_tokens=max(max_tokens, self.CLAUDE_MIN_MAX_TOKENS),
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_prompt}],
             )
@@ -214,7 +220,7 @@ class AIService:
             ]
             response = self._client.messages.create(
                 model=self._model,
-                max_tokens=400,
+                max_tokens=max(400, self.CLAUDE_MIN_MAX_TOKENS),
                 system=self.SYSTEM_PERSONA,
                 messages=messages,
             )
